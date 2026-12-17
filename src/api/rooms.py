@@ -1,21 +1,22 @@
-from fastapi import APIRouter, HTTPException, Path, Query, Response, Request
+from datetime import date
+
+from fastapi import APIRouter, HTTPException, Path, Query
 from typing import Annotated
 
-from src.database import async_session
 from src.schemas.rooms import RoomRequestAdd, RoomAdd, RoomPatch
-from src.repositories.rooms import RoomRepository
 from src.api.dependencies import HotelAndRoomDep, PaginationDep, DBDep
 
 
 
-router = APIRouter(prefix="/hotels/{hotel_id}/rooms", tags=["Номера"])
+router = APIRouter(prefix="/hotels/{hotel_id}/rooms", tags=["Rooms"])
+HotelId = Annotated[int, Path(gt=0, example=1)]
 
 
-@router.get("")
+@router.get("/all")
 async def get_rooms(
         pagination: PaginationDep,
         db: DBDep,
-        hotel_id: Annotated[int, Path(gt=0)],
+        hotel_id: HotelId,
         title: str | None = Query(None, description="Название Номера"),
         min_price: int | None = Query(None, ge=0, description="Минимальная цена"),
         max_price: int | None = Query(None, ge=0, description="Максимальная цена"),
@@ -46,6 +47,29 @@ async def get_rooms(
     )
 
 
+@router.get("")
+async def get_free_rooms(
+        db: DBDep,
+        hotel_id: HotelId,
+        date_from: date = Query(example="2026-11-15"),
+        date_to: date = Query(example="2026-12-15"),
+):
+    """
+    Возвращает свободные к бронированию номера у отеля с {hotel_id},
+    в период с date_from по date_to
+    :param db:
+    :param hotel_id:
+    :param date_from:
+    :param date_to:
+    :return:
+    """
+    return await db.rooms.get_filtered_by_time(
+        hotel_id=hotel_id,
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+
 @router.get("/{room_id}")
 async def get_room_by_id(
         db: DBDep,
@@ -67,7 +91,7 @@ async def create_room(
         # Тут не используется HotelAndRoomDep, т.к. id комнаты ещё не известен.
         db: DBDep,
         room_data: RoomRequestAdd,
-        hotel_id: Annotated[int, Path(gt=0)],
+        hotel_id: HotelId,
 ):
     """
     Создание номера в отеле с указанным id (hotel_id)\n

@@ -5,8 +5,8 @@ class HotelAdd(BaseModel):
     """
     Схема для добавления отеля. Используется методами POST и PUT в api/hotels.py
     """
-    title: str
-    location: str
+    title: str = Field(max_length=100)
+    location: str = Field(max_length=100)
 
 
 class Hotel(HotelAdd):
@@ -17,5 +17,5 @@ class Hotel(HotelAdd):
 
 
 class HotelPatch(BaseModel):
-    title: str | None = Field(None)
-    location: str | None = Field(None)
+    title: str | None = Field(None, max_length=100)
+    location: str | None = Field(None, max_length=100)

@@ -1,6 +1,9 @@
-from sqlalchemy import select, insert, delete
+from datetime import date
+
+from sqlalchemy import select, func
 
 from src.repositories.base import BaseRepository
+from src.repositories.utils import rooms_ids_for_booking
 from src.models.rooms import RoomsORM
 from src.schemas.rooms import Room
 
@@ -11,14 +14,16 @@ class RoomRepository(BaseRepository):
 
     async def get_all(
             self,
-            hotel_id,
-            title,
-            min_price,
-            max_price,
-            min_quantity,
-            max_quantity,
-            limit,
-            offset,
+            *args,
+            hotel_id: int | None = None,
+            title: str | None = None,
+            min_price: int | None = None,
+            max_price: int | None = None,
+            min_quantity: int | None = None,
+            max_quantity: int | None = None,
+            limit: int = 10,
+            offset: int = 0,
+            **kwargs,
     ):
         # Основной запрос на выборку по конкретному отелю (hotel_id)
         query = select(self.model).where(self.model.hotel_id == hotel_id)
@@ -51,3 +56,18 @@ class RoomRepository(BaseRepository):
 
         result = await self.session.execute(query)
         return [self.schema.model_validate(model, from_attributes=True) for model in result.scalars().all()]
+
+
+    async def get_filtered_by_time(
+            self,
+            hotel_id: int,
+            date_from: date,
+            date_to: date,
+    ):
+        rooms_ids_to_get = rooms_ids_for_booking(
+            date_from=date_from,
+            date_to=date_to,
+            hotel_id=hotel_id,
+        )
+
+        return await self.get_filtered(self.model.id.in_(rooms_ids_to_get))

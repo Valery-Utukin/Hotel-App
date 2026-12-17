@@ -1,16 +1,20 @@
-from fastapi import Query, HTTPException, APIRouter
+from datetime import date
+from typing import Annotated
+
+from fastapi import Query, Path, HTTPException, APIRouter
 
 from src.api.dependencies import PaginationDep, DBDep
 from src.schemas.hotels import HotelAdd, HotelPatch
 
 
 router = APIRouter(prefix="/hotels", tags=["Hotels"])
+HotelId = Annotated[int, Path(gt=0, example=1)]
 
 
 @router.get("/{hotel_id}")
 async def get_hotel_by_id(
         db: DBDep,
-        hotel_id: int,
+        hotel_id: HotelId,
 ):
     """
     Ручка по получение конкретного отеля по его id. Ничего необычного.\n
@@ -20,29 +24,34 @@ async def get_hotel_by_id(
     hotel = await db.hotels.get_one_or_none(id=hotel_id)
     if hotel:
         return {"success": True, "data": hotel}
-    return HTTPException(status_code=404)
+    raise HTTPException(status_code=404, detail="Отель не найден")
 
 
 @router.get("")
-async def get_hotels(
+async def get_free_hotels_to_date(
         pagination: PaginationDep,
         db: DBDep,
-        title: str | None = Query(None, description="Название Отеля"),
-        location: str | None = Query(None, description="Место расположения Отеля"),
+        title: str | None = Query(None, min_length=3, description="Название Отеля"),
+        location: str | None = Query(None, min_length=2, description="Место расположения Отеля"),
+        date_from: date = Query(example="2026-11-15"),
+        date_to: date = Query(example="2026-12-15"),
 ):
     """
-    <b>Ручка на получение множества отелей по заданному названию или локации. Название или локация
-    не обязательно должны быть точными. Они могут содержать лишь некоторые слова. Вернутся те сущности,
-    которые содержат эти слова.</b>\n
+    <b>Получение отелей, в которых есть СВОБОДНЫЕ номера в период с date_from по date_to включительно.
+    Название или локация опциональны и не обязательно должны быть точными. Они могут содержать лишь
+    некоторые слова. Вернутся те записи, в которых есть эти слова. Если название и локация не указаны,
+    то возвращаются все "свободные" отели, в соответствии с пагинацией.</b>\n
     <b>:param pagination:</b> Определяет пагинацию для отелей. По сколько на странице (per_page)
     и какой номер страницы (page). Её типы и значения по-умолчанию задаются через dependency.\n
     <b>:param title:</b> Название Отеля\n
     <b>:param location:</b> Название локации Отеля (город, страна).\n
     <b>:return:</b> JSON'чик с данными по отелям. Если ничего не нашли, то вернется пустой список.
     """
-    return await db.hotels.get_all(
-        location=location,
+    return await db.hotels.get_filtered_by_time(
         title=title,
+        location=location,
+        date_from=date_from,
+        date_to=date_to,
         limit=pagination.per_page,
         offset=pagination.per_page * (pagination.page - 1)
     )
@@ -67,8 +76,8 @@ async def create_hotel(
 @router.put("/{hotel_id}")
 async def update_hotel_put(
         db: DBDep,
-        hotel_id: int,
         hotel_data: HotelAdd,
+        hotel_id: HotelId,
 ):
     """
     <b>Ручка для обновления данных по отелям. Все параметры обязательны, т.к. это метод PUT.</b>\n
@@ -84,15 +93,14 @@ async def update_hotel_put(
         updated_hotel = await db.hotels.update(data=hotel_data, id=hotel_id)
         await db.commit()
         return {"success": True, "updated_data": updated_hotel}
-    # В противном случае вернем 404
-    return HTTPException(status_code=404)
+    raise HTTPException(status_code=404, detail="Отель не найден")
 
 
 @router.patch("/{hotel_id}")
 async def update_hotel_patch(
         db: DBDep,
-        hotel_id: int,
         hotel_data: HotelPatch,
+        hotel_id: HotelId,
 ):
     """
     <b>Ручка для частичного (PATCH) обновления данных по отелям.</b>\n
@@ -112,14 +120,13 @@ async def update_hotel_patch(
         )
         await db.commit()
         return {"success": True, "updated_data": updated_hotel}
-    # В противном случае вернем 404
-    return HTTPException(status_code=404)
+    raise HTTPException(status_code=404, detail="Отель не найден")
 
 
 @router.delete("/{hotel_id}")
 async def delete_hotel(
         db: DBDep,
-        hotel_id: int,
+        hotel_id: HotelId,
 ):
     """
     <b>Ручка на удаление отеля. Удаляем по id. Всё просто.</b>\n
@@ -134,7 +141,4 @@ async def delete_hotel(
         result = await db.hotels.delete(id=hotel_id)
         await db.commit()
         return {"success": True, "deleted data": result}
-    # В противном случае вернем 404
-    return HTTPException(status_code=404)
-
-
+    raise HTTPException(status_code=404, detail="Отель не найден")
